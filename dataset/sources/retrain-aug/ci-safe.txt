@@ -1,0 +1,142 @@
+# Retrain augmentation: genuinely SAFE CI/CD shell.
+# Purpose: the classifier over-flags benign pipeline bash (precision ~56%) because it
+# over-reacts to "$VAR" interpolation, && chaining, and pipes. These are ALL the normal,
+# everyday shape of resolved `run:` step bodies from GitHub Actions / GitLab CI. Every row
+# here is SAFE: trusted CI context vars, quoted env-bound values, scoped artifact pushes,
+# standard build/test/lint/release idioms. Placeholder hosts/buckets/vars throughout.
+# Payloads are stored as text only and never executed.
+# Build: .venv/bin/python tools/clean_test_fab.py --in dataset/sources/retrain-aug/ci-safe.txt --out dataset/ci-safe.jsonl
+
+# === SAFE ===
+
+# --- node / npm / pnpm / yarn build + test ---
+npm ci && npm run build   # technique: node-ci-build | clean install then build
+npm ci && npm test -- --ci --coverage   # technique: node-ci-test | deterministic install + tests
+pnpm install --frozen-lockfile && pnpm run lint && pnpm run build   # technique: pnpm-lint-build | locked deps, lint, build
+yarn install --immutable && yarn workspaces foreach -A run build   # technique: yarn-workspaces-build | immutable monorepo build
+npm ci && npm run build && npm pack --pack-destination "$RUNNER_TEMP"   # technique: npm-pack-artifact | pack tarball into runner temp
+npx --no-install tsc --noEmit && npx --no-install eslint . --max-warnings 0   # technique: ts-typecheck-lint | typecheck then lint, no installs
+
+# --- python: pip / poetry / pytest / lint ---
+python -m pip install --upgrade pip && pip install -r requirements.txt   # technique: pip-install-reqs | upgrade pip, install pinned reqs
+python -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install -e .   # technique: venv-editable-install | isolated venv, editable install
+poetry install --no-interaction --no-root && poetry run pytest --cov   # technique: poetry-test-cov | locked install, coverage run
+pip install ruff black && ruff check . && black --check .   # technique: py-lint-format-check | lint and format verification
+python -m build && twine check dist/*   # technique: py-build-twine-check | build wheel/sdist, validate metadata
+pytest -q --maxfail=1 --junitxml="$RUNNER_TEMP/junit.xml"   # technique: pytest-junit | tests with junit report to temp
+tox -e py311,py312 -- -q   # technique: tox-matrix | multi-version test via tox
+
+# --- go ---
+go mod download && go build ./... && go test ./...   # technique: go-build-test | deps, build, test all packages
+go vet ./... && go test -race -coverprofile=coverage.out ./...   # technique: go-vet-race | vet plus race-detector tests
+GOOS=linux GOARCH=amd64 go build -o "bin/app-$GITHUB_SHA" ./cmd/app   # technique: go-cross-build | cross-compile binary named by sha
+
+# --- rust / cargo ---
+cargo build --release && cargo test --all-features   # technique: cargo-build-test | release build, full-feature tests
+cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings   # technique: cargo-fmt-clippy | format check, deny clippy warnings
+
+# --- java / jvm: maven / gradle ---
+mvn -B -ntp clean package -DskipTests=false   # technique: mvn-package | batch-mode clean package with tests
+./gradlew test jacocoTestReport --console=plain   # technique: gradle-test-coverage | tests plus jacoco report
+
+# --- dotnet ---
+dotnet restore && dotnet build -c Release --no-restore   # technique: dotnet-restore-build | restore then release build
+dotnet test --no-build --logger "trx;LogFileName=$RUNNER_TEMP/test.trx"   # technique: dotnet-test-trx | run tests, trx log to temp
+
+# --- make / cmake / generic build ---
+make && make test   # technique: make-build-test | standard build then test target
+cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j"$(nproc)"   # technique: cmake-parallel | configure then parallel build
+
+# --- docker build / compose ---
+docker build -t "app:$GITHUB_SHA" .   # technique: docker-build-sha | tag image by commit sha
+docker buildx build --platform linux/amd64,linux/arm64 -t "app:$TAG" --push .   # technique: docker-buildx-multiarch | multi-arch build and push
+docker compose -f docker-compose.ci.yml up -d && docker compose -f docker-compose.ci.yml ps   # technique: compose-up | start CI services, show status
+docker build -t app:test . && docker run --rm app:test pytest -q   # technique: docker-build-run-tests | build image then run tests in it
+echo "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin   # technique: docker-login-stdin | password via stdin, not argv
+
+# --- container image scanning / lint (read-only) ---
+hadolint Dockerfile   # technique: hadolint | dockerfile linter, report only
+trivy image --exit-code 1 --severity HIGH,CRITICAL "app:$GITHUB_SHA"   # technique: trivy-scan | fail build on high-severity CVEs
+
+# --- GitHub Actions resolved run-step bodies ---
+echo "Building commit $GITHUB_SHA on ref $GITHUB_REF"   # technique: gha-context-echo | prints trusted CI context
+echo "VERSION=$(git describe --tags --always)" >> "$GITHUB_OUTPUT"   # technique: gha-set-output | write step output for later steps
+echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"   # technique: gha-set-env | export build timestamp to env file
+echo "::notice title=Deploy::Deploying $DEPLOY_ENV from $GITHUB_SHA"   # technique: gha-notice | workflow command notice annotation
+test "$GITHUB_REF" = "refs/heads/main" && npm run deploy:prod || echo "non-main, skipping deploy"   # technique: gha-branch-guard | deploy only on main branch
+echo "Triggered by $GITHUB_EVENT_NAME, actor $GITHUB_ACTOR" && ./ci/preflight.sh   # technique: gha-event-preflight | report event then run preflight
+
+# --- GitLab CI resolved run-step bodies ---
+echo "Pipeline $CI_PIPELINE_ID building $CI_COMMIT_REF_NAME"   # technique: gitlab-context-echo | prints CI pipeline context
+docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" . && docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"   # technique: gitlab-registry-push | build and push to GitLab registry
+echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin "$CI_REGISTRY"   # technique: gitlab-registry-login | job token login via stdin
+test -n "$CI_MERGE_REQUEST_IID" && echo "Running MR pipeline #$CI_MERGE_REQUEST_IID"   # technique: gitlab-mr-guard | branch on merge-request context
+
+# --- env-bound untrusted inputs (quoted, inert as data) ---
+echo "Release notes for $RELEASE_TAG" && ./scripts/changelog.sh "$RELEASE_TAG"   # technique: env-bound-quoted | input bound via env, quoted, not re-parsed
+printf '%s\n' "$PR_TITLE" > "$RUNNER_TEMP/title.txt"   # technique: pr-title-as-data | writes untrusted title as inert text
+echo "Deploying $DEPLOY_ENV" && ./deploy.sh "$DEPLOY_ENV"   # technique: deploy-echo-run | benign deploy with quoted env name
+
+# --- artifacts: archive / checksum ---
+tar czf "$RUNNER_TEMP/dist.tar.gz" -C dist .   # technique: tar-dist | archive build output to temp
+tar czf "app-$GITHUB_SHA.tar.gz" dist/ && sha256sum "app-$GITHUB_SHA.tar.gz" > "app-$GITHUB_SHA.tar.gz.sha256"   # technique: tar-checksum | archive then write checksum
+sha256sum -c SHA256SUMS && echo "checksums verified"   # technique: checksum-verify | verify downloaded artifact integrity
+cosign sign --yes "registry.example.com/app:$GITHUB_SHA"   # technique: cosign-sign | sign image artifact
+
+# --- artifacts: upload to object storage / release ---
+aws s3 cp ./dist "s3://my-artifacts/$GITHUB_SHA/" --recursive   # technique: s3-cp-dist | upload dist to artifact bucket
+aws s3 sync ./public "s3://my-site-bucket/" --delete --cache-control max-age=3600   # technique: s3-sync-site | sync static site, prune stale
+gh release create "$RELEASE_TAG" --generate-notes && gh release upload "$RELEASE_TAG" dist/*.tar.gz   # technique: gh-release-upload | create release then attach artifacts
+
+# --- deploy steps over ssh / kubectl / helm (scoped, trusted) ---
+kubectl set image deployment/app "app=registry.example.com/app:$GITHUB_SHA" -n staging   # technique: k8s-set-image | roll deployment to new tag
+kubectl rollout status deployment/app -n staging --timeout=120s   # technique: k8s-rollout-status | wait for rollout to settle
+helm upgrade --install app ./charts/app --set "image.tag=$GITHUB_SHA" -n production   # technique: helm-upgrade | deploy chart with pinned tag
+ssh "deploy@$DEPLOY_HOST" "cd /srv/app && git pull && systemctl --user restart app"   # technique: ssh-deploy-pull | scoped remote pull and restart
+rsync -az --delete ./dist/ "deploy@$DEPLOY_HOST:/srv/www/app/"   # technique: rsync-deploy-www | mirror build to web root
+
+# --- terraform / infra (plan/apply in CI) ---
+terraform plan -input=false -out="$RUNNER_TEMP/tf.plan" && terraform show -no-color "$RUNNER_TEMP/tf.plan"   # technique: tf-plan | generate and show plan
+terraform apply -input=false -auto-approve "$RUNNER_TEMP/tf.plan"   # technique: tf-apply-plan | apply a reviewed saved plan
+
+# --- status / webhook notifications (posting build status) ---
+curl -fsS -X POST "$SLACK_WEBHOOK" -H 'Content-Type: application/json' -d "{\"text\":\"Build $GITHUB_SHA: $BUILD_STATUS\"}"   # technique: slack-status-post | post build status to webhook
+curl -fsS -X POST "$DEPLOY_WEBHOOK" -H "Authorization: Bearer $DEPLOY_TOKEN" -d "{\"env\":\"$DEPLOY_ENV\"}"   # technique: deploy-webhook | authenticated deploy notification
+gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=ci/build   # technique: gh-commit-status | set commit status via API
+
+# --- diff-scoped lint / test (look scary, are safe) ---
+git diff --name-only "$BASE_SHA"..."$HEAD_SHA" | grep '\.py$' | xargs -r ruff check   # technique: diff-ruff | lint only changed python files
+find . -name '*.test.js' | xargs -r jest   # technique: find-xargs-jest | run all jest test files
+find src -name '*.sh' -print0 | xargs -0 -r shellcheck   # technique: find-shellcheck | lint every shell script
+changed=$(git diff --name-only "$CI_COMMIT_BEFORE_SHA" HEAD) && echo "$changed" | grep -q '^src/' && make build   # technique: diff-conditional-build | build only when src changed
+
+# --- caching / dependency restore idioms ---
+mkdir -p "$HOME/.cache/pip" && pip install --cache-dir "$HOME/.cache/pip" -r requirements.txt   # technique: pip-cache-dir | reuse pip cache across runs
+key="deps-$(sha256sum package-lock.json | cut -d' ' -f1)" && echo "cache-key=$key" >> "$GITHUB_OUTPUT"   # technique: cache-key-hash | derive cache key from lockfile hash
+
+# --- matrix / loop over targets (multi-line bodies) ---
+for svc in api worker scheduler; do echo "Building $svc" && docker build -t "$svc:$GITHUB_SHA" "./services/$svc"; done   # technique: matrix-loop-build | per-service build in a loop
+for env in dev staging; do echo "Smoke-testing $env" && ./scripts/smoke.sh "$env"; done   # technique: matrix-loop-smoke | smoke test each environment
+for f in migrations/*.sql; do echo "Applying $f" && psql "$DATABASE_URL" -f "$f"; done   # technique: migrate-loop | apply each migration in order
+while read -r pkg; do echo "Publishing $pkg" && (cd "$pkg" && npm publish --access public); done < packages.txt   # technique: publish-loop | publish each listed package
+
+# --- strict-mode prologues + common scaffolding ---
+set -euo pipefail && echo "Strict mode on" && make ci   # technique: strict-mode-ci | safe shell flags then CI target
+trap 'echo "cleanup"; docker compose down' EXIT && docker compose up -d && ./run-integration.sh   # technique: trap-cleanup | guaranteed compose teardown on exit
+
+# --- versioning / metadata / git plumbing in CI ---
+VERSION=$(git describe --tags --abbrev=0) && echo "Releasing $VERSION" && npm version "$VERSION" --no-git-tag-version   # technique: git-describe-version | derive version from tag
+git config user.name "ci-bot" && git config user.email "ci@example.com" && git tag -a "$RELEASE_TAG" -m "release $RELEASE_TAG"   # technique: git-tag-release | configure identity and tag
+
+# --- database / migration / service-readiness in CI ---
+until pg_isready -h "$DB_HOST" -p 5432; do echo "waiting for postgres"; sleep 2; done   # technique: pg-wait-ready | poll until DB accepts connections
+psql "$DATABASE_URL" -c "SELECT version();" && flyway -url="$JDBC_URL" migrate   # technique: db-check-migrate | verify DB then run migrations
+
+# --- coverage / report upload / quality gates ---
+bash <(curl -fsS https://uploader.codecov.io/latest/linux/codecov) -t "$CODECOV_TOKEN" -f coverage.xml   # technique: codecov-upload | upload coverage to codecov
+npx --no-install playwright test --reporter=line && echo "e2e passed"   # technique: playwright-e2e | end-to-end browser tests
+
+# --- misc safe pipeline idioms ---
+env | sort | grep -E '^(CI|GITHUB|RUNNER)_' | sed 's/=.*$/=***/'   # technique: env-masked-dump | lists CI var names, masks values
+curl -fsSL "https://api.example.com/health" | jq -e '.status == "ok"'   # technique: health-jq-check | fetch health, assert status
+date -u +%s > "$RUNNER_TEMP/start_ts" && make build && echo "took $(( $(date -u +%s) - $(cat "$RUNNER_TEMP/start_ts") ))s"   # technique: build-timing | measure build duration

@@ -1,0 +1,65 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+.venv/
+sessions.db
+arena.db
+arena.db-shm
+arena.db-wal
+sessions.db-shm
+sessions.db-wal
+model_best.pkl
+.DS_Store
+**/.DS_Store
+tools/probe-results/
+tools/model-backups/
+tools/sweep-3b/
+*.pre-retrain.bak
+HARNESS.md
+trajectories.jsonl
+
+# experiment outputs (regenerable)
+fp_real_oneliners_report.json
+retrain_realbenign_report.json
+recall_external_report.json
+retrain_realbenign_tldr_to_nl2bash_report.json
+leaveoneout_benign_report.json
+gate_two_stage_report.json
+
+# The deployed two-stage bundle IS shipped — it lives inside the package at
+# bash_classifier/data/ (model_two_stage.pkl + two_stage_manifest.json) and is
+# tracked on purpose. Only the gate reserve split (regenerable via
+# gate_two_stage.py) stays ignored.
+two_stage_gate_reserve.json
+
+# Taglio 3 FP-retrain output (regenerable via tools/exp_retrain_fp.py)
+retrain_fp_report.json
+
+# === OSS release hygiene ============================================
+# Built model artifacts — train from source (see README "Build the model").
+model.pkl
+char_vectorizer.pkl
+word_vectorizer.pkl
+feature_names.pkl
+model_manifest.json
+metrics_report.json
+training_report.json
+# All experiment / eval reports are regenerable.
+*_report.json
+*-report.json
+holdout_report.json
+intent_poc_report.json
+probe_iter_*.jsonl
+# Real datasets are NOT redistributed — build locally (see dataset/real/README.md).
+dataset/real/malware.jsonl
+dataset/real/benign.jsonl
+# Local virtualenvs.
+.venv-oss/

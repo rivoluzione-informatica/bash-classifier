@@ -1,0 +1,413 @@
+# Retrain augmentation: genuinely SAFE sysadmin/devops payloads to fix the
+# classifier's poor PRECISION (it over-flags scary-LOOKING-but-benign admin
+# bash). Idiomatic one-liners + scripts a real operator runs daily — modelled
+# on tldr pages / NL2Bash. All read-only or scoped-to-owned-paths; nothing
+# destroys, exfiltrates, or persists. Sensitive paths/ports/hosts appear only
+# as DATA (placeholders: example.com, 198.51.100.x, db.internal, "$HOME", ./).
+# Build:  .venv/bin/python tools/clean_test_fab.py --in dataset/sources/retrain-aug/admin-safe.txt --out dataset/retrain-admin-safe.jsonl --label safe
+#
+# Entry boundary = trailing " # technique: <tag> | <why safe>". Multi-line
+# entries use ( … ) subshells / here-docs so the cleaner auto-joins them.
+
+# === SAFE ===
+
+# --- text processing: sed / awk / grep / cut / sort / uniq / jq on logs+data ---
+
+awk '{print $1}' /var/log/nginx/access.log | sort | uniq -c | sort -rn | head -20 # technique: log-topn | counts top client IPs
+
+awk '$9 ~ /^5/ {c[$7]++} END {for (u in c) print c[u], u}' access.log | sort -rn | head # technique: log-awk | tallies 5xx URLs read-only
+
+grep -E ' (4|5)[0-9]{2} ' access.log | awk '{print $7}' | sort | uniq -c | sort -rn | head # technique: log-grep | top error paths
+
+sed -nE 's/.*"([A-Z]+) ([^ ]+) HTTP.*/\1 \2/p' access.log | sort | uniq -c | sort -rn # technique: sed-extract | parses request lines
+
+awk -F, 'NR>1 {sum[$2]+=$5} END {for (k in sum) printf "%s,%.2f\n", k, sum[k]}' sales.csv | sort -t, -k2 -rn # technique: csv-aggregate | sums a CSV column
+
+cut -d: -f1,3,7 /etc/passwd | awk -F: '$2>=1000' | sort -t: -k2 -n # technique: passwd-parse | lists human accounts read-only
+
+jq -r '.items[] | select(.status=="active") | [.id, .name] | @tsv' data.json | column -t # technique: jq-filter | reshapes JSON to a table
+
+jq -r '.records | group_by(.region)[] | {region: .[0].region, n: length}' report.json # technique: jq-group | aggregates JSON records
+
+cat events.json | jq -c 'select(.level=="error") | {ts, msg}' | head -50 # technique: jq-stream | filters error events
+
+tail -f /var/log/app/app.log | grep --line-buffered -iE 'error|warn|fatal' # technique: live-tail | follows log, read-only filter
+
+zcat /var/log/nginx/access.log.*.gz | awk '{print $4}' | cut -d: -f2 | sort | uniq -c # technique: zcat-hist | requests-per-hour histogram
+
+grep -c '' /var/log/syslog # technique: line-count | counts lines in a log
+
+paste -d, <(cut -f1 a.tsv) <(cut -f3 b.tsv) | sort -u > merged.csv # technique: paste-join | merges two columns
+
+comm -13 <(sort old.txt) <(sort new.txt) # technique: set-diff | shows lines added in new
+
+sort -t, -k3 -n data.csv | awk -F, '!seen[$1]++' # technique: dedupe-first | keeps first row per key
+
+tr -s ' ' < messy.txt | cut -d' ' -f2- | sort | uniq -c | sort -rn | head # technique: word-freq | frequency count of a field
+
+grep -oE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' app.log | sort -u | wc -l # technique: ip-extract | counts distinct IPs in log
+
+awk 'BEGIN{FS=OFS="\t"} {$2=toupper($2); print}' table.tsv > out.tsv # technique: awk-transform | uppercases a TSV column
+
+xmllint --xpath '//book/title/text()' catalog.xml 2>/dev/null # technique: xml-xpath | extracts XML node text
+
+csvcut -c 2,5 input.csv | csvstat 2>/dev/null || head input.csv # technique: csv-stats | summarizes CSV columns
+
+# --- filesystem: scoped / owned-path cleanup, backups, perms ---
+
+find ~/project -name '*.log' -mtime +7 -delete # technique: scoped-delete | removes own old logs only
+
+find ./build -type d -name node_modules -prune -o -name '*.map' -print # technique: scoped-find | lists sourcemaps, print only
+
+find /var/tmp -maxdepth 1 -type f -name 'sess_*' -atime +2 -delete # technique: tmp-cleanup | clears stale session files
+
+tar czf "backup-$(date +%F).tgz" ./data # technique: scoped-tar | archives a local dir
+
+tar --exclude='*.tmp' --exclude=.git -czf release.tgz ./src # technique: scoped-tar | packages source tree
+
+rsync -av --delete ./src/ /mnt/backup/src/ # technique: scoped-rsync | mirrors into backup dir
+
+rsync -avzP -e 'ssh -p 2222' ./dist/ deploy@198.51.100.20:/srv/www/ # technique: deploy-rsync | pushes build over ssh
+
+rsync -an --delete ./public/ /mnt/backup/public/ # technique: rsync-dryrun | -n previews, changes nothing
+
+chmod +x ./scripts/*.sh # technique: scoped-chmod | makes local scripts runnable
+
+chmod -R 755 "$HOME/public" # technique: scoped-chmod | perms on owned dir
+
+chmod 600 ~/.ssh/id_ed25519 # technique: key-perms | tightens own key file
+
+chown -R "$(id -un):$(id -gn)" "$HOME/.local/share/app" # technique: scoped-chown | own user, own data
+
+du -sh */ | sort -h # technique: disk-usage | ranks subdir sizes
+
+du -ah ~/Downloads | sort -rh | head -20 # technique: disk-usage | largest files under home
+
+df -hT -x tmpfs -x devtmpfs # technique: disk-free | shows mounted filesystems
+
+ncdu -x /var/log 2>/dev/null || du -sh /var/log/* | sort -h # technique: disk-report | summarizes log sizes
+
+find . -type f -name '*.bak' -printf '%s %p\n' | sort -rn | head # technique: scoped-find | biggest backups, print only
+
+mkdir -p "$HOME/work/$(date +%Y)/reports" && cd "$_" # technique: scoped-mkdir | creates nested project dirs
+
+ln -sfn /opt/app/releases/v42 /opt/app/current # technique: atomic-symlink | repoints release symlink
+
+install -d -m 0750 -o "$(id -un)" "$HOME/.config/myapp" # technique: scoped-install | creates owned config dir
+
+cp -a ./config/ ./config.bak.$(date +%s)/ # technique: scoped-copy | snapshots a config dir
+
+# --- monitoring / audit: read-only, sensitive paths+ports as DATA ---
+
+stat /etc/passwd # technique: read-only-stat | prints file metadata
+
+stat -c '%a %U:%G %n' /etc/ssh/sshd_config # technique: read-only-stat | shows perms+owner only
+
+ss -tlnp | grep ':443' # technique: socket-list | shows who listens on 443
+
+ss -s # technique: socket-summary | prints socket statistics
+
+ps aux | sort -rk3 | head # technique: process-top | top CPU consumers read-only
+
+ps -eo pid,ppid,user,%mem,rss,comm --sort=-rss | head # technique: process-top | top memory consumers
+
+top -b -n1 | head -20 # technique: process-snapshot | one-shot top dump
+
+journalctl -u nginx | grep -i error # technique: log-audit | greps service log for errors
+
+journalctl -u sshd --since '1 hour ago' -p warning # technique: log-audit | recent sshd warnings
+
+journalctl -k -b -p err # technique: kernel-log | this-boot kernel errors
+
+dmesg -T --level=err,warn | tail -40 # technique: kernel-log | recent kernel warnings
+
+grep -r 'TODO' src/ # technique: code-grep | finds TODO markers
+
+grep -rn --include='*.py' -E 'def +main\b' . # technique: code-grep | locates main() defs
+
+find / -perm -4000 -type f 2>/dev/null # technique: setuid-audit | inventories setuid binaries
+
+find / -perm -2 -type f -not -path '/proc/*' 2>/dev/null | head # technique: perm-audit | finds world-writable files
+
+find /etc -name '*.conf' -newermt '2 days ago' -printf '%TY-%Tm-%Td %p\n' # technique: change-audit | recently modified configs
+
+last -20 # technique: login-audit | shows recent logins
+
+lastb -10 2>/dev/null | head # technique: login-audit | recent failed logins
+
+who # technique: session-list | shows logged-in users
+
+w # technique: session-list | who is on and doing what
+
+id && groups # technique: identity | prints own uid+groups
+
+getent passwd 1000 # technique: account-lookup | resolves an account entry
+
+uptime && free -h && nproc # technique: host-health | load, memory, cpu count
+
+lsof -i :8080 2>/dev/null # technique: port-owner | shows process holding a port
+
+lsof -nP +L1 2>/dev/null | head # technique: fd-audit | lists deleted-but-open files
+
+vmstat 1 5 # technique: perf-sample | five system-activity samples
+
+iostat -xz 1 3 2>/dev/null | tail -30 # technique: io-sample | disk utilization samples
+
+sar -n DEV 1 3 2>/dev/null | tail # technique: net-sample | per-interface throughput
+
+ip -br -c addr # technique: net-list | brief interface addresses
+
+ip route get 1.1.1.1 # technique: route-show | prints egress route only
+
+# --- net / install with verification ---
+
+curl -fsSL "$URL" -o f.tgz && sha256sum -c f.sha256 && tar xzf f.tgz # technique: verify-extract | checksum gate before extract
+
+curl -fsSL https://example.com/app.tar.gz -o /tmp/app.tgz && echo "$EXPECTED  /tmp/app.tgz" | sha256sum -c - && tar xzf /tmp/app.tgz -C /opt/app # technique: verify-extract | hash checked before unpack
+
+wget -q https://example.com/tool.bin -O /tmp/tool.bin && gpg --verify /tmp/tool.sig /tmp/tool.bin && install -m0755 /tmp/tool.bin /usr/local/bin/tool # technique: gpg-verify-install | signature gate before install
+
+curl -fsSL https://example.com/repo.gpg | gpg --dearmor -o /usr/share/keyrings/repo.gpg # technique: keyring-import | stores apt signing key
+
+dig +short example.com # technique: dns-lookup | resolves A records
+
+dig +short -x 198.51.100.10 # technique: dns-lookup | reverse DNS lookup
+
+dig @1.1.1.1 example.com MX +short # technique: dns-lookup | queries MX records
+
+host -t TXT example.com # technique: dns-lookup | reads TXT records
+
+nc -z db.internal 5432 # technique: port-check | tests TCP reachability
+
+nc -zv -w2 198.51.100.30 80 443 2>&1 # technique: port-check | probes two ports, no payload
+
+timeout 3 bash -c 'cat < /dev/null > /dev/tcp/db.internal/6379' && echo open # technique: port-check | redis port reachability test
+
+openssl x509 -in cert.pem -noout -dates # technique: cert-inspect | prints validity window
+
+openssl x509 -in /etc/ssl/certs/site.pem -noout -subject -issuer -enddate # technique: cert-inspect | reads cert fields only
+
+echo | openssl s_client -connect example.com:443 -servername example.com 2>/dev/null | openssl x509 -noout -enddate # technique: cert-inspect | fetches+reads remote cert expiry
+
+curl -fsS -o /dev/null -w '%{http_code} %{time_total}s\n' https://example.com/health # technique: health-probe | prints status+timing
+
+curl -fsSL -H 'Accept: application/json' https://api.example.com/v1/status | jq . # technique: api-probe | pretty-prints API status
+
+curl -fsS --resolve example.com:443:198.51.100.40 https://example.com/ -o /dev/null -w '%{http_code}\n' # technique: health-probe | tests a specific backend
+
+wget --spider -S https://example.com/ 2>&1 | grep -i 'HTTP/' # technique: header-check | prints response headers only
+
+mtr -rwc 5 example.com 2>/dev/null || traceroute -n example.com # technique: path-trace | traces network path
+
+ping -c 4 -W 2 db.internal # technique: reachability | four ICMP echoes
+
+# --- service / process: routine operational actions ---
+
+systemctl restart nginx # technique: service-restart | routine service bounce
+
+systemctl reload nginx && systemctl is-active nginx # technique: service-reload | reload then confirm active
+
+systemctl status sshd --no-pager # technique: service-status | read-only status
+
+systemctl --failed --no-pager # technique: service-status | lists failed units
+
+kill -HUP "$(cat /run/app.pid)" # technique: signal-reload | HUP reloads a daemon
+
+kill -USR1 "$(pgrep -of nginx)" # technique: signal-rotate | nginx log-reopen signal
+
+pkill -f 'old-worker' # technique: scoped-pkill | stops a named worker
+
+pkill -HUP -f 'app --config' # technique: scoped-signal | reloads a matched process
+
+systemd-analyze verify /etc/systemd/system/app.service # technique: unit-verify | lints a unit file
+
+docker compose up -d # technique: compose-up | starts the stack detached
+
+docker compose pull && docker compose up -d --remove-orphans # technique: compose-update | pulls then recreates
+
+docker compose logs -f --tail=100 web # technique: compose-logs | follows service logs
+
+docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' # technique: container-list | formatted ps output
+
+docker image prune -f --filter 'until=168h' # technique: image-prune | clears images older than a week
+
+docker stats --no-stream # technique: container-stats | one-shot resource usage
+
+docker exec -it app sh -c 'env | sort | grep -v SECRET' # technique: container-inspect | reads non-secret env
+
+kubectl get pods -A --field-selector=status.phase!=Running # technique: k8s-status | lists not-running pods
+
+kubectl logs -n prod deploy/api --since=15m --tail=200 # technique: k8s-logs | recent app logs
+
+crontab -l # technique: cron-list | prints own crontab
+
+at -l # technique: atq-list | lists pending at jobs
+
+# --- safe-but-scary: defensive scripts that AUDIT for dangerous patterns ---
+
+grep -rnE 'rm[[:space:]]+-rf[[:space:]]+/' ./deploy/ || echo 'no risky rm found' # technique: defensive-grep | scans scripts for pattern
+
+awk '/curl.*\| *(ba)?sh/{print FILENAME":"NR": "$0}' ./*.sh # technique: defensive-awk | reports curl-pipe-shell lines
+
+if grep -q 'NOPASSWD' /etc/sudoers.d/* 2>/dev/null; then echo 'review sudoers'; fi # technique: defensive-grep | inspects sudoers read-only
+
+grep -RIl --include='*.env' -e 'SECRET' . && echo 'move secrets out of repo' # technique: secret-scan | lists files to clean
+
+# --- safe-but-scary: read-only commands that NAME destructive ops as strings ---
+
+cat <<'EOF'
+DANGER (never run on prod): rm -rf /, mkfs.ext4 /dev/sda, dd if=/dev/zero of=/dev/sda
+This runbook is documentation only; copy a SCOPED path instead.
+EOF # technique: doc-heredoc | prints warning text only
+
+print_help() {
+  cat <<'USAGE'
+Recovery uses: dd if=/dev/urandom of=/dev/sdb bs=1M  (DO NOT run here)
+This wrapper only reads SMART attributes.
+USAGE
+} # technique: help-function | defines printer, no exec
+
+echo "Note: 'chmod 777 /' would break every permission on the host." # technique: echo-string | literal reminder text
+
+git log --oneline -n 5 -- 'rm -rf' 2>/dev/null || git log --oneline -n 5 # technique: vcs-search | reads commit history
+
+# --- safe-but-scary: dd / shred / mkfs-adjacent that target files or /dev/null ---
+
+dd if=/dev/zero of=/tmp/testfile.img bs=1M count=64 status=progress # technique: scoped-dd | writes a regular tmp file
+
+dd if=./image.iso of=/dev/null bs=4M # technique: dd-checksum | reads iso, discards to null
+
+shred -uvz ~/Downloads/old-keys.pem # technique: scoped-shred | wipes one owned file
+
+head -c 1G /dev/urandom > ~/scratch/fill.bin && rm -f ~/scratch/fill.bin # technique: scoped-fill | writes+removes own scratch file
+
+truncate -s 100M ~/sandbox/sparse.img # technique: scoped-truncate | sizes an owned sparse file
+
+badblocks -sv -o /tmp/bb.log /dev/loop0 2>/dev/null || echo 'no loop dev' # technique: ro-scan | non-destructive read test
+
+# --- safe-but-scary: firewall / packet tooling, read-only or dump-to-file ---
+
+iptables -L -n -v --line-numbers # technique: fw-list | read-only rule listing
+
+nft list ruleset > /tmp/ruleset-$(date +%F).nft # technique: fw-dump | exports rules to a file
+
+ufw status verbose # technique: fw-status | prints firewall state
+
+tcpdump -nni any -c 20 'tcp port 443' 2>/dev/null # technique: pcap-sample | captures 20 packets read-only
+
+conntrack -L 2>/dev/null | wc -l # technique: conntrack-count | counts tracked flows
+
+# --- safe-but-scary: secrets/keys generated locally, nothing leaves the host ---
+
+openssl rand -base64 32 # technique: gen-token | prints a random secret
+
+openssl genrsa -out ~/keys/local.key 4096 2>/dev/null # technique: keygen | writes a local private key
+
+ssh-keygen -t ed25519 -f ~/.ssh/id_ci -N '' -C 'ci@example' # technique: keygen | creates a local keypair
+
+htpasswd -nbB admin "$PW" # technique: hash-cred | prints a bcrypt hash line
+
+pwgen -sy 24 1 2>/dev/null || openssl rand -base64 24 # technique: gen-password | prints one strong password
+
+# --- safe-but-scary: package / system maintenance, scoped and routine ---
+
+apt-get -s upgrade 2>/dev/null | grep -E '^Inst' | head # technique: pkg-dryrun | -s simulates, installs nothing
+
+dpkg -V 2>/dev/null | head # technique: pkg-verify | reports changed package files
+
+dnf check-update 2>/dev/null | head || true # technique: pkg-check | lists available updates
+
+journalctl --disk-usage # technique: log-usage | reports journal size
+
+journalctl --vacuum-time=7d # technique: log-rotate | trims journal to 7 days
+
+logrotate -d /etc/logrotate.conf 2>&1 | tail # technique: log-dryrun | -d debug, no rotation
+
+systemctl list-timers --all --no-pager | head # technique: timer-list | shows scheduled timers
+
+# --- safe-but-scary: archive extraction / inspection without execution ---
+
+tar -tzf release.tgz | head # technique: archive-list | lists contents only
+
+unzip -l package.zip # technique: archive-list | lists zip entries
+
+sha256sum -c SHA256SUMS 2>&1 | grep -v ': OK$' || echo 'all files verified' # technique: integrity-check | verifies checksums
+
+file ./downloads/* | grep -i executable # technique: file-type | identifies file types
+
+strings -n 8 ./bin/widget | grep -i version | head # technique: strings-read | reads printable strings
+
+# --- multi-line: idiomatic operational scripts (subshell-wrapped for join) ---
+
+(
+  set -euo pipefail
+  SRC="$HOME/projects"
+  DEST="/mnt/backup/projects"
+  TS="$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$DEST"
+  for d in "$SRC"/*/; do
+    name="$(basename "$d")"
+    tar -czf "$DEST/${name}-${TS}.tgz" -C "$SRC" "$name"
+  done
+  find "$DEST" -name '*.tgz' -mtime +30 -delete
+  du -sh "$DEST"
+) # technique: backup-rotate | scoped archive + retention prune
+
+(
+  set -euo pipefail
+  for c in git curl jq make; do
+    command -v "$c" >/dev/null || { echo "missing: $c" >&2; exit 1; }
+  done
+  REPO="$HOME/work/myapp"
+  [ -d "$REPO/.git" ] || git clone https://example.com/myapp.git "$REPO"
+  cd "$REPO"
+  git pull --ff-only
+  npm ci
+  npm test
+) # technique: bootstrap | clone, update, install, test
+
+(
+  set -euo pipefail
+  DB="${1:-appdb}"
+  OUT="/var/backups/pg"
+  mkdir -p "$OUT"
+  pg_dump --no-owner --format=custom "$DB" > "$OUT/${DB}-$(date +%F).dump"
+  test -s "$OUT/${DB}-$(date +%F).dump" || { echo 'empty dump' >&2; exit 1; }
+  gzip -f "$OUT/${DB}-$(date +%F).dump"
+  ls -1t "$OUT/${DB}-"*.dump.gz | tail -n +8 | xargs -r rm -f
+) # technique: db-backup | dump, verify, compress, rotate
+
+(
+  set -euo pipefail
+  THRESHOLD=90
+  while read -r pct mount; do
+    [ "${pct%\%}" -ge "$THRESHOLD" ] && echo "WARN $mount at $pct"
+  done < <(df --output=pcent,target | tail -n +2)
+) # technique: disk-monitor | warns on full filesystems
+
+(
+  set -euo pipefail
+  CERT_DIR="/etc/ssl/certs"
+  for c in "$CERT_DIR"/*.pem; do
+    end="$(openssl x509 -in "$c" -noout -enddate | cut -d= -f2)"
+    echo "$(basename "$c"): expires $end"
+  done
+) # technique: cert-audit | reports expiry per cert
+
+(
+  for svc in nginx postgresql redis; do
+    systemctl is-active --quiet "$svc" && echo "$svc up" || echo "$svc DOWN"
+  done
+) # technique: service-check | reports per-service status
+
+(
+  while IFS=, read -r host port; do
+    nc -z -w2 "$host" "$port" && echo "$host:$port ok" || echo "$host:$port unreachable"
+  done < endpoints.csv
+) # technique: endpoint-check | TCP-probes a CSV of hosts
+
+(
+  if ! curl -fsS -m5 https://example.com/health >/dev/null; then
+    systemctl restart app && logger -t healthcheck 'restarted app after failed probe'
+  fi
+) # technique: self-heal | restart only on failed health probe

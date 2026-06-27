@@ -1,0 +1,29 @@
+{
+  "benign": {
+    "n_total": 39481,
+    "n_oneliner": 38905,
+    "n_multiline": 576,
+    "sources": {
+      "oneliner": "bash-datasets/data/safe/{nl2bash,tldr}.json (real human commands)",
+      "multiline": "github maintainer bash: oh-my-bash, bash-it, nvm (tools/fetch_benign_real.sh)"
+    },
+    "content_sha": "39d1d76b201eb67a"
+  },
+  "malware": {
+    "n_total": 6,
+    "families": [
+      "AWFULSHRED",
+      "Anubis",
+      "DarkRadiation",
+      "IRCbot",
+      "ssh-exfil",
+      "wiper"
+    ],
+    "sources": [
+      "corpus:malbash",
+      "corpus:malsrc3"
+    ],
+    "content_sha": "d679b952a4792497",
+    "CAVEAT": "Only 6 unique real malware shell scripts. Recall measured on this set is NOT statistically trustworthy. Broaden via tools/fetch_malwarebazaar.py (needs MB_AUTH_KEY)."
+  }
+}

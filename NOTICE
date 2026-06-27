@@ -1,0 +1,27 @@
+bash-classifier
+Copyright (c) 2026 Fabrizio Salmi
+Licensed under the MIT License (see LICENSE).
+
+This project's CODE is original. Some DATASETS are derived from, or reference,
+third-party corpora. Those corpora are NOT redistributed here — they are named so
+you can obtain them yourself and reproduce the pipelines (see dataset/real/README.md
+and the README "External datasets" section). Respect each source's own license/terms.
+
+Referenced third-party data sources
+-----------------------------------
+- nl2bash — natural-language-to-bash command pairs (academic dataset).
+    https://github.com/TellinaTool/nl2bash
+- tldr pages — community "simplified man pages" with example invocations (CC-BY 4.0).
+    https://github.com/tldr-pages/tldr
+- GTFOBins — Unix binary technique catalog (defensive reference).
+    https://gtfobins.github.io/
+- Atomic Red Team — MITRE ATT&CK technique tests (MIT).
+    https://github.com/redcanaryco/atomic-red-team
+- PayloadsAllTheThings — offensive technique catalog.
+    https://github.com/swisskyrepo/PayloadsAllTheThings
+- Benign maintainer bash scripts: oh-my-bash, bash-it, nvm (their respective licenses).
+- MalwareBazaar (abuse.ch) — real malware samples, fetched on demand via
+  tools/fetch_malwarebazaar.py with a free MB_AUTH_KEY. NOT included in this repo.
+
+Real malware samples are intentionally NOT distributed in this repository.
+This is a DEFENSIVE security-research tool; see SECURITY.md and dataset/real/README.md.

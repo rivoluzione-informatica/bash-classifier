@@ -1,0 +1,6 @@
+joblib==1.5.3
+numpy==2.2.0
+scikit-learn==1.6.0
+scipy==1.14.1
+# Optional: only for tools/fetch_malwarebazaar.py
+requests>=2.32.3

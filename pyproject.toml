@@ -1,0 +1,106 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bash-classifier"
+version = "0.1.0"
+description = "ML classifier for Bash scripts (safe / unsafe) with rule-based short-circuit"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [{name = "Fabrizio Salmi"}]
+dependencies = [
+    # The shipped two-stage bundle (model_two_stage.pkl) is a scikit-learn pickle and
+    # is NOT forward-compatible across sklearn minor releases (1.7+ moved internals like
+    # the HistGradientBoosting `_loss` module, breaking unpickling). Pin to the 1.6.x
+    # series the bundle was built and validated on so the model loads out of the box.
+    "scikit-learn>=1.6.0,<1.7",
+    "joblib>=1.5.3,<2",
+    "numpy>=2.2.0,<3",
+    "scipy>=1.14.1,<2",
+]
+
+[project.urls]
+Homepage = "https://github.com/rivoluzione-informatica/bash-classifier"
+Repository = "https://github.com/rivoluzione-informatica/bash-classifier"
+Issues = "https://github.com/rivoluzione-informatica/bash-classifier/issues"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=4.1.0",
+    "httpx>=0.27.0",
+    "ruff>=0.6.0",
+    "mypy>=1.11.0",
+    "types-requests",
+]
+# Used only by tools/fetch_malwarebazaar.py (optional real-malware fetch).
+# CVE-2024-35195 (cert verification bypass) is fixed in 2.32.0+.
+fetch = ["requests>=2.32.3"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I"]
+ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+# Generators contain hand-crafted bash literals where line breaks change content.
+"bash_classifier/datasets/*.py" = ["E501"]
+"tools/generate_adversarial_batch2.py" = ["E501"]
+# Frozen high-precision regex patterns — wrapping them changes/obscures the pattern.
+"bash_classifier/core/rules/critical.py" = ["E501"]
+# Top-level shims that re-export package symbols (no code, just imports).
+"generate_honest.py" = ["E501"]
+"data_generator.py" = ["E501"]
+"generate_unseen.py" = ["E501"]
+# tools/ are experiment / build / one-off helper scripts, not the shipped library.
+# Silence pure-style lints (long lines, compact one-liners, lambdas, single-char
+# loop vars); the bug-catching rules (F-unused, B-bugbear) stay ON.
+"tools/*.py" = ["E501", "E701", "E702", "E731", "E741", "E402"]
+
+[tool.setuptools.packages.find]
+include = ["bash_classifier*"]
+exclude = ["tests*"]
+
+[tool.setuptools.package-data]
+# Ship the deployed two-stage bundle inside the wheel so `pip install` works
+# out of the box (not just `git clone`). bash_classifier/data/ holds the model
+# pickle + its integrity manifest.
+bash_classifier = ["data/*.pkl", "data/*.json"]
+
+[project.scripts]
+# Top-level dataset-generation helpers (data_generator.py, generate_honest.py,
+# generate_unseen.py) are exercised as `python <name>.py`; they are not packaged
+# into the wheel so we don't list console_scripts for them.
+bash-classifier = "bash_classifier.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.mypy]
+python_version = "3.10"
+strict_optional = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_no_return = true
+no_implicit_optional = true
+ignore_missing_imports = true
+files = ["bash_classifier"]
+# Tests use a lot of dynamic monkeypatching + httpx TestClient — running
+# strict mypy over them produces noise without catching real bugs. The
+# integration code that matters is checked transitively via bash_classifier.
+exclude = "^(tests|tools)/"
+
+# numpy 2.2's bundled stubs use PEP 695 `type` statements that mypy only accepts
+# when the target is >= 3.12; under our honest py3.10 target it aborts parsing the
+# stub. We don't gain type safety from following numpy internals — skip them.
+[[tool.mypy.overrides]]
+module = ["numpy", "numpy.*", "scipy", "scipy.*"]
+follow_imports = "skip"
+follow_imports_for_stubs = true
