@@ -188,6 +188,15 @@ match.
   (`usermod -aG sudo`, `chmod 4755 /bin/bash`) don't separate from benign by static
   features without inflating FP. Closing that fully needs a dynamic (sandbox) signal.
 - **Real-malware recall numbers are not trustworthy at n=6** — see `dataset/real/README.md`.
+- **ML-only verdicts on short build/CI shell are a weak signal.** On 1548 shell units
+  (Dockerfile `RUN` lines, CI steps, Makefile recipes, npm scripts, shell scripts) taken from
+  553 commits of the maintainer's own repositories, the ML path labelled 95 units (6.1%) and
+  74 commits (13.4%) `unsafe`. One of those units is a deliberately malicious test fixture
+  (`curl ... | sh`), and it is the only unit the critical-rule path labelled. 58 of the 95 have
+  no statement scoring 0.5 or more on the line-expert: the aggregator decides from script
+  shape, because its training pools hold many short malicious chains and almost no short
+  benign ones. Treat an `unsafe` label with `rule_short_circuit: None` on such input as low
+  confidence.
 
 ## Documentation & tests
 

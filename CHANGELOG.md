@@ -12,6 +12,12 @@
   warning turned into an error and fails when the pins and the version recorded in the pickle
   disagree.
 
+### Documentation
+
+- README "Honest caveats" states the measured ML false-positive rate on benign build/CI shell
+  (95 of 1548 units, 74 of 553 commits; the critical rules flagged only a malicious test
+  fixture).
+
 ## 0.1.0 — Initial public release (2026)
 
 First open-source release: an ML classifier that labels **Bash scripts safe / unsafe**,
