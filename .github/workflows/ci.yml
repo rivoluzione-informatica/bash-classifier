@@ -41,8 +41,8 @@ jobs:
 
       - name: pytest with coverage
         env:
-          # The trained model.pkl is sklearn-version-pinned; verify it actually
-          # loads on the matrix Python before depending on it for tests.
+          # The shipped model pickle is pinned to the exact scikit-learn that wrote it;
+          # tests/unit/test_model_version_pin.py fails on any version skew.
           PYTHONPATH: .
         run: |
           pytest --cov=bash_classifier --cov-report=term-missing -q

@@ -11,8 +11,9 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Runtime deps are pinned (`scikit-learn>=1.6,<1.7`, …) so the shipped model pickle loads —
-see [docs/training.md](docs/training.md#version-pinning).
+scikit-learn is pinned to the exact version that serialized the shipped model pickle
+(`scikit-learn==1.6.0`, in both `pyproject.toml` and `requirements.txt`). See
+[docs/training.md](docs/training.md#version-pinning).
 
 ## Checks (these are the CI gates)
 

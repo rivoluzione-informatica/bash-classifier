@@ -11,11 +11,12 @@ license = {text = "MIT"}
 requires-python = ">=3.10"
 authors = [{name = "Fabrizio Salmi"}]
 dependencies = [
-    # The shipped two-stage bundle (model_two_stage.pkl) is a scikit-learn pickle and
-    # is NOT forward-compatible across sklearn minor releases (1.7+ moved internals like
-    # the HistGradientBoosting `_loss` module, breaking unpickling). Pin to the 1.6.x
-    # series the bundle was built and validated on so the model loads out of the box.
-    "scikit-learn>=1.6.0,<1.7",
+    # The shipped two-stage bundle (model_two_stage.pkl) is a scikit-learn pickle.
+    # scikit-learn does not support unpickling with any other version than the one that
+    # wrote it (InconsistentVersionWarning, results may be wrong), so pin the EXACT
+    # version the bundle was serialized with. Keep it equal to requirements.txt:
+    # tests/unit/test_model_version_pin.py enforces both.
+    "scikit-learn==1.6.0",
     "joblib>=1.5.3,<2",
     "numpy>=2.2.0,<3",
     "scipy>=1.14.1,<2",
