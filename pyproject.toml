@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bash-classifier"
-version = "0.1.0"
+version = "0.1.1"
 description = "ML classifier for Bash scripts (safe / unsafe) with rule-based short-circuit"
 readme = "README.md"
 license = {text = "MIT"}
