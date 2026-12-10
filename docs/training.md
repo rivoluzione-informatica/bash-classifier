@@ -45,7 +45,13 @@ See [evaluation.md](evaluation.md).
 
 ## Version pinning
 
-The bundle is a scikit-learn pickle and is **not** forward-compatible across sklearn minor
-releases. The runtime is pinned (`scikit-learn>=1.6,<1.7`) so the model loads. If you
-rebuild on a newer sklearn, bump the pin to match the environment you built on — otherwise
-users on the pinned range won't be able to load your bundle.
+The bundle is a scikit-learn pickle. scikit-learn only supports loading a pickle with the
+exact version that wrote it: any other version, even a patch release, emits
+`InconsistentVersionWarning` and results may be wrong. The runtime is therefore pinned to the
+exact version the bundle was serialized with (`scikit-learn==1.6.0`) in both `pyproject.toml`
+and `requirements.txt`.
+
+If you rebuild the bundle, build it with the pinned version, or update both pins to the
+version you built with. `tests/unit/test_model_version_pin.py` loads the shipped model with
+`InconsistentVersionWarning` turned into an error and fails when the pins and the version
+recorded in the pickle disagree.

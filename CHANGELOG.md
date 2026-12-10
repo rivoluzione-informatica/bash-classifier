@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **scikit-learn is pinned to the exact version that serialized the shipped model**
+  (`scikit-learn==1.6.0` in `pyproject.toml`, matching `requirements.txt`). The previous range
+  (`>=1.6.0,<1.7`) let a fresh install resolve 1.6.1, and loading the 1.6.0 pickle then
+  emitted `InconsistentVersionWarning` (cross-version unpickling is unsupported by
+  scikit-learn). `tests/unit/test_model_version_pin.py` loads the shipped model with that
+  warning turned into an error and fails when the pins and the version recorded in the pickle
+  disagree.
+
 ## 0.1.0 — Initial public release (2026)
 
 First open-source release: an ML classifier that labels **Bash scripts safe / unsafe**,

@@ -40,9 +40,10 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"      # runtime deps are pure-ML: scikit-learn, numpy, scipy, joblib
 ```
 
-> The shipped model is a scikit-learn pickle, so the runtime deps are **version-pinned**
-> (`scikit-learn>=1.6,<1.7`). That's what makes the bundle load out of the box — don't
-> loosen it unless you rebuild the model (see [Modify](#modify--retrain)).
+> The shipped model is a scikit-learn pickle, so scikit-learn is pinned to the **exact**
+> version that serialized it (`scikit-learn==1.6.0`). scikit-learn does not support loading
+> a pickle with any other version (it warns with `InconsistentVersionWarning` and results may
+> be wrong). Don't change the pin unless you rebuild the model (see [Modify](#modify--retrain)).
 
 ## Use
 
